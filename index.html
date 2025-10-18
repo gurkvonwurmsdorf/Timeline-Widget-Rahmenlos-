@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark light">
+  <title>Timelines – Multi</title>
+  <style>
+    :root{
+      --card-bg:#56595e; --text:#eceef1; --muted:#c9ccd1; --bar-bg:#121317;
+      --chip-bg:#0f1013; --chip-text:#f6f7f8; --accent:#8b8ff8;
+      --radius-card:26px; --radius-bar:22px; --bar-h:44px; --pill:999px;
+      --title-font: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+      --body-font: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Noto Sans, Ubuntu, Cantarell, Helvetica Neue, Arial;
+    }
+    .theme-light{
+      --card-bg:#e5e7eb; --text:#111827; --muted:#374151; --chip-bg:#f3f4f6; --chip-text:#111; --bar-bg:#0f1113;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:transparent;color:var(--text);font-family:var(--body-font);display:grid;place-items:center;padding:10px}
+
+    .card{background:transparent;border-radius:var(--radius-card);padding:22px 28px 24px;display:inline-grid;gap:14px;min-width:min(720px,96vw)}
+    .title{font-family:var(--title-font);font-weight:800;letter-spacing:.3px;font-size:28px;text-align:center;margin:0}
+
+    .tracks{display:grid;gap:10px}
+    .track{position:relative}
+    .track-name{font-size:13px;color:var(--muted);margin:2px 0 4px 4px}
+    .bar-wrap{position:relative;width:100%;height:var(--bar-h);border-radius:var(--radius-bar);background:var(--bar-bg);overflow:hidden}
+    .bar-fill{position:absolute;inset:0 auto 0 0;width:0%;border-radius:var(--radius-bar);transition:width .6s cubic-bezier(.22,1,.36,1);z-index:1}
+    .percent{position:absolute;left:6px;top:50%;transform:translateY(-50%);padding:8px 12px;min-width:64px;text-align:center;font-weight:800;color:#201328;background:rgba(255,255,255,.38);backdrop-filter:blur(2px) saturate(120%);border-radius:var(--pill);z-index:2;opacity:0}
+    .bar-label{position:absolute;top:50%;transform:translateY(-50%);padding:0 10px;font-weight:700;font-size:14px;color:#f1f3f5;text-shadow:0 1px 2px rgba(0,0,0,.45);opacity:1;transition:opacity .18s linear;pointer-events:none;z-index:3}
+    .label-start{left:10px}.label-end{right:10px}
+
+    .footer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+    .time-chip{grid-column:2;justify-self:center;background:var(--chip-bg);color:var(--chip-text);padding:8px 16px;border-radius:var(--pill);font-weight:800;min-width:120px;text-align:center}
+    .gear-btn{grid-column:3;justify-self:end;width:34px;height:34px;border:none;border-radius:var(--pill);display:grid;place-items:center;background:var(--chip-bg);color:var(--chip-text);cursor:pointer}
+    .gear-btn:focus{outline:2px solid var(--accent);outline-offset:2px}
+    /* CSS-only Gear icon */
+    .gear-ico{width:20px;height:20px;position:relative;display:block}
+    .gear-ico::before{content:"";position:absolute;inset:-2px;/* Zahnkranz */
+      background:conic-gradient(from 0deg,
+        currentColor 0 10deg,transparent 10deg 20deg,
+        currentColor 20deg 30deg,transparent 30deg 40deg,
+        currentColor 40deg 50deg,transparent 50deg 60deg,
+        currentColor 60deg 70deg,transparent 70deg 80deg,
+        currentColor 80deg 90deg,transparent 90deg 100deg,
+        currentColor 100deg 110deg,transparent 110deg 120deg,
+        currentColor 120deg 130deg,transparent 130deg 140deg,
+        currentColor 140deg 150deg,transparent 150deg 160deg,
+        currentColor 160deg 170deg,transparent 170deg 180deg,
+        currentColor 180deg 190deg,transparent 190deg 200deg,
+        currentColor 200deg 210deg,transparent 210deg 220deg,
+        currentColor 220deg 230deg,transparent 230deg 240deg,
+        currentColor 240deg 250deg,transparent 250deg 260deg,
+        currentColor 260deg 270deg,transparent 270deg 280deg,
+        currentColor 280deg 290deg,transparent 290deg 300deg,
+        currentColor 300deg 310deg,transparent 310deg 320deg,
+        currentColor 320deg 330deg,transparent 330deg 340deg,
+        currentColor 340deg 350deg,transparent 350deg 360deg);
+      -webkit-mask:radial-gradient(circle at 50% 50%, transparent 0 32%, #000 33%);
+              mask:radial-gradient(circle at 50% 50%, transparent 0 32%, #000 33%);
+      transition:transform .25s ease;
+    }
+    .gear-ico::after{content:"";position:absolute;inset:25% 25%;border-radius:50%;box-shadow:inset 0 0 0 2px currentColor}
+    .gear-btn:hover .gear-ico::before{transform:rotate(20deg)}
+
+    /* Settings */
+    .panel{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.35)}
+    .panel.open{display:grid}
+    .panel-card{background:var(--card-bg);border-radius:16px;padding:18px;width:min(860px,96vw);border:1px solid rgba(0,0,0,.12)}
+    .panel-title{margin:6px 0 14px 0;font-family:var(--title-font);font-size:28px}
+    .panel-head{display:flex;justify-content:space-between;align-items:center}
+    .head-actions{display:flex;gap:12px;align-items:center}
+    .icon-btn{width:42px;height:42px;border-radius:999px;border:2px solid rgba(255,255,255,.85);background:#0f1013;color:#fff;display:grid;place-items:center;cursor:pointer}
+    .icon-btn:active{transform:translateY(1px)}
+
+    .lane{display:grid;grid-template-columns:1fr auto auto auto auto auto;gap:12px;align-items:center;background:#0f1013;border:1px solid rgba(255,255,255,.12);padding:16px;border-radius:999px;position:relative;touch-action:none}
+    .lane .del{position:absolute;right:-8px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:999px;border:2px solid rgba(255,255,255,.85);background:#0f1013;color:#fff;display:grid;place-items:center;cursor:pointer;opacity:0;transition:opacity .15s ease}
+    .lane:hover .del, .lane:focus-within .del{opacity:1}
+    .lanes{display:grid;gap:14px;margin-bottom:16px; position:relative}
+    .lane.dragging{position:absolute; width:100%; left:0; cursor:grabbing; box-shadow:0 10px 24px rgba(0,0,0,.35); z-index:3; opacity:1}
+    .lane.dragging *{pointer-events:none; user-select:none; -webkit-user-select:none}
+
+    .name-input{background:#0f1013;color:var(--text);border:none;font-size:22px;padding:6px 10px;border-radius:10px;outline:none}
+    .time-input{background:linear-gradient(180deg,#2b3140,#151923);color:#e9edf6;border:1px solid rgba(255,255,255,.18);border-radius:20px;padding:10px 14px;font-size:18px}
+    .arrow{user-select:none;font-size:28px;padding:0 4px}
+
+    .swatch{width:46px;height:46px;border-radius:999px;border:2px solid rgba(255,255,255,.8);background:var(--swatch-grad, linear-gradient(90deg,#2f62ff,#a76ae8));cursor:pointer;position:relative}
+    .palette{position:absolute;display:none;grid-template-columns:repeat(6,28px);gap:8px;padding:10px;background:#0f1013;border:1px solid rgba(255,255,255,.12);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.35);z-index:10}
+    .palette.open{display:grid}
+    .sw{width:28px;height:28px;border-radius:999px;border:2px solid rgba(255,255,255,.5);cursor:pointer}
+
+    .lane-placeholder{height:0; border-radius:999px; border:1px dashed rgba(255,255,255,.25); background:transparent; margin:0;}
+
+    .toggle{width:64px;height:36px;border-radius:999px;background:#0b0c10;border:1px solid rgba(255,255,255,.18);position:relative;cursor:pointer}
+    .toggle .dot{position:absolute;top:3px;left:3px;width:28px;height:28px;background:#c63a3a;border-radius:999px;transition:left .25s ease, background .25s}
+    .toggle.on{background:#0b3012}
+    .toggle.on .dot{left:33px;background:#34d058}
+
+    .add-btn{width:44px;height:44px;border-radius:999px;border:2px solid rgba(255,255,255,.8);display:grid;place-items:center;background:#0f1013;color:#fff;cursor:pointer}
+
+    .panel-actions{display:flex;gap:10px;justify-content:flex-end}
+    .btn{padding:12px 18px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#0f1013;color:#fff;cursor:pointer}
+    .btn.primary{background:#a78bfa;border:none;color:#0b0c0d;font-weight:800}
+
+    .editing .bar-fill, .editing .bar-label, .editing .percent{visibility:hidden}
+  </style>
+</head>
+<body>
+  <section class="card" aria-label="Timelines Multi">
+    <h2 class="title" id="title">Timelines</h2>
+
+    <div class="tracks" id="tracks"></div>
+
+    <div class="footer">
+      <div class="time-chip" id="now">--:-- Uhr</div>
+      <button class="gear-btn" id="gear" aria-label="Einstellungen" title="Einstellungen">
+        <div class="gear-ico" aria-hidden="true"></div>
+      </button>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <div class="panel" id="panel" aria-hidden="true">
+    <div class="panel-card" role="dialog" aria-modal="true" aria-labelledby="panelTitle">
+      <div class="panel-head"><h3 class="panel-title" id="panelTitle">Settings</h3><div class="head-actions"><button class="icon-btn" id="shareTop" title="Link kopieren" aria-label="Link kopieren">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M22 2 11 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M22 2l-6 18-5-7-7-5 18-6Z" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button>
+        <button class="icon-btn" id="themeToggle" title="Light/Dark" aria-label="Light or Dark">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z" stroke="currentColor" stroke-width="1.6" fill="none"/></svg></button></div></div>
+
+      <div style="display:flex;gap:12px;align-items:center;margin:8px 0 14px 0">
+        <label for="titleInput" style="font-weight:700;min-width:72px">Titel</label>
+        <input id="titleInput" type="text" placeholder="Titel eingeben" style="flex:1;background:#0f1013;color:var(--text);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:10px 12px;font-size:18px" />
+      </div>
+
+      <div class="lanes" id="lanes"></div>
+
+      <div style="display:flex;gap:10px;align-items:center;margin:6px 0 18px 0">
+        <button class="add-btn" id="addLane" title="Neue Timeline">+</button>
+      </div>
+
+      <div class="panel-actions">
+        <button class="btn" id="cancelBtn">Abbrechen</button>
+        <button class="btn primary" id="saveBtn">Speichern</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const LS_KEY='timelines-multi-v1';
+  const LS_TITLE_KEY='timelines-multi-title';
+  const gradients=[
+    {id:'blueviolet', css:'linear-gradient(90deg,#2f62ff,#a76ae8)'},
+    {id:'green', css:'linear-gradient(90deg,#16a34a,#22c55e)'},
+    {id:'sunset', css:'linear-gradient(90deg,#fb923c,#ef4444)'},
+    {id:'aqua', css:'linear-gradient(90deg,#06b6d4,#3b82f6)'},
+    {id:'mono', css:'linear-gradient(90deg,#9ca3af,#e5e7eb)'},
+    {id:'bw', css:'linear-gradient(90deg,#000000,#ffffff)'},
+    {id:'red', css:'linear-gradient(90deg,#7f1d1d,#ef4444)'},
+    {id:'redgreen', css:'linear-gradient(90deg,#ef4444,#22c55e)'},
+    {id:'greenred', css:'linear-gradient(90deg,#22c55e,#ef4444)'}
+  ];
+
+  function uid(){return Math.random().toString(36).slice(2,9)}
+  function pad(n){return String(n).padStart(2,'0')}
+  function parseTimeStr(s){const m=/^([01]?\d|2[0-3]):([0-5]\d)$/.exec(s||'');return m?{h:+m[1],m:+m[2]}:null}
+  function fmtNow(d){return d.toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})+' Uhr'}
+  function clamp(n,min,max){return Math.max(min,Math.min(max,n))}
+
+  function load(){try{return JSON.parse(localStorage.getItem(LS_KEY)||'[]')}catch{return []}}
+  function save(arr){localStorage.setItem(LS_KEY,JSON.stringify(arr))}
+
+  // Default one lane
+  let state=(()=>{ const url=new URL(location.href); const d=url.searchParams.get('data'); if(d){ const parsed=decodeState(d); if(Array.isArray(parsed) && parsed.length){ return parsed; } }
+    const loaded=load(); if(loaded && loaded.length) return loaded; return []; })();
+  if(!state.length){
+    state=[{id:uid(), name:'Timeline', start:'08:00', end:'17:00', grad:'blueviolet', enabled:true}];
+    save(state);
+  }
+
+  const elTracks=document.getElementById('tracks');
+  const elNow=document.getElementById('now');
+  const panel=document.getElementById('panel');
+  const lanes=document.getElementById('lanes');
+  const addLane=document.getElementById('addLane');
+  const gear=document.getElementById('gear');
+  const saveBtn=document.getElementById('saveBtn');
+  const cancelBtn=document.getElementById('cancelBtn');
+  const shareTop=document.getElementById('shareTop');
+  const themeToggle=document.getElementById('themeToggle');
+  const body=document.body;
+  const titleEl=document.getElementById('title');
+  const titleInput=()=>document.getElementById('titleInput');
+  let titleState=localStorage.getItem(LS_TITLE_KEY)||'Timelines';
+  titleEl.textContent=titleState;
+
+  function openPanel(){renderPanel(); const ti=titleInput(); if(ti){ ti.value=titleState; } panel.classList.add('open'); body.classList.add('editing')}
+  function closePanel(){panel.classList.remove('open'); body.classList.remove('editing')}
+
+  gear.addEventListener('click',openPanel); cancelBtn.addEventListener('click',closePanel);
+
+  addLane.addEventListener('click',()=>{
+    state.push({id:uid(), name:'Timeline '+(state.length+1), start:'09:00', end:'17:00', grad:'blueviolet', enabled:true});
+    renderPanel();
+  })
+
+  function createTrackDOM(item){
+    const wrap=document.createElement('div'); wrap.className='track'; wrap.dataset.id=item.id;
+    const name=document.createElement('div'); name.className='track-name'; name.textContent=item.name; wrap.appendChild(name);
+    const bar=document.createElement('div'); bar.className='bar-wrap';
+    const fill=document.createElement('div'); fill.className='bar-fill'; fill.style.background=gradients.find(g=>g.id===item.grad)?.css||gradients[0].css;
+    const pct=document.createElement('div'); pct.className='percent'; pct.textContent='0%';
+    const lS=document.createElement('div'); lS.className='bar-label label-start'; lS.textContent=pad(parseTimeStr(item.start)?.h??8);
+    const lE=document.createElement('div'); lE.className='bar-label label-end'; lE.textContent=pad(parseTimeStr(item.end)?.h??17);
+    fill.appendChild(pct); bar.appendChild(fill); bar.appendChild(lS); bar.appendChild(lE); wrap.appendChild(bar);
+    return {wrap, bar, fill, pct, lS, lE}
+  }
+
+  const refs=new Map();
+
+  function renderTracks(){
+    elTracks.innerHTML=''; refs.clear();
+    for(const t of state){
+      if(!t.enabled) continue;
+      const r=createTrackDOM(t); elTracks.appendChild(r.wrap);
+      refs.set(t.id,{...r, dims:{barW:0, pctW:0, labelStartLeft:0, labelStartRight:0, labelEndLeft:0, appearThreshold:0}});
+    }
+    layoutAll();
+  }
+
+  function layout(ref){
+    const {bar, pct, lS, lE, dims}=ref;
+    const r=bar.getBoundingClientRect(); dims.barW=r.width;
+    const rs=lS.getBoundingClientRect(), re=lE.getBoundingClientRect();
+    const startW=rs.width, endW=re.width; dims.labelStartLeft=10; dims.labelStartRight=10+startW; dims.labelEndLeft=dims.barW-10-endW; dims.pctW=pct.getBoundingClientRect().width; dims.appearThreshold=dims.pctW+12;
+  }
+  function layoutAll(){ refs.forEach(layout) }
+  window.addEventListener('resize',layoutAll);
+
+  function calcPct(now,start,end){
+    const st=parseTimeStr(start)||{h:8,m:0}; const en=parseTimeStr(end)||{h:17,m:0};
+    const s=new Date(now); s.setHours(st.h,st.m,0,0); const e=new Date(now); e.setHours(en.h,en.m,0,0);
+    const total=Math.max(1,e-s); const elapsed=now-s; let pct=(elapsed/total)*100; return clamp(pct,0,100);
+  }
+
+  function computeLabelOpacities(head,d){
+    const {labelStartLeft,labelStartRight,labelEndLeft,pctW,barW,appearThreshold}=d; const FADE_R=36,GAP=6,MARGIN=12;
+    const bubbleVisible=head>=appearThreshold; const bubbleLeft=bubbleVisible?clamp(head-pctW-6,6,Math.max(6,barW-pctW-6)):-Infinity; const bubbleRight=bubbleVisible?bubbleLeft+pctW:-Infinity;
+    let opStart=1; if(head<labelStartLeft){opStart=1} else if(head<=labelStartRight+GAP){const dist=(labelStartRight+GAP)-head; opStart=clamp(dist/FADE_R,0,1)} else {const dist=head-(labelStartRight+GAP+MARGIN); opStart=clamp(dist/FADE_R,0,1)}
+    const startOverlap=bubbleVisible && !(bubbleRight<=labelStartLeft-GAP || bubbleLeft>=labelStartRight+GAP); if(startOverlap) opStart=0;
+    let opEnd; if(head>=labelEndLeft){opEnd=0} else if(head>=(labelEndLeft-FADE_R)){const dist=labelEndLeft-head; opEnd=clamp(dist/FADE_R,0,1)} else {opEnd=1}
+    return {opStart,opEnd}
+  }
+
+  // Audio (100% erreicht)
+  let audioCtx=null; const reached100=new Map();
+  function beep(){
+    try{
+      if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      if(audioCtx.state==='suspended'){ audioCtx.resume(); }
+      const o=audioCtx.createOscillator(); const g=audioCtx.createGain();
+      o.type='sine'; o.frequency.value=880; g.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.2, audioCtx.currentTime+0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime+0.25);
+      o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime+0.26);
+    }catch(e){/* ignore */}
+  }
+
+  function tick(force){
+    const now=new Date(); elNow.textContent=fmtNow(now);
+    refs.forEach((ref,id)=>{
+      const t=state.find(x=>x.id===id); if(!t) return; const pct=calcPct(now,t.start,t.end); const d=ref.dims; const head=d.barW*(pct/100);
+      ref.fill.style.background=gradients.find(g=>g.id===t.grad)?.css||gradients[0].css;
+      ref.fill.style.width=pct.toFixed(2)+'%';
+      const bubbleLeftRaw=head-d.pctW-6; const bubbleLeft=clamp(bubbleLeftRaw,6,Math.max(6,d.barW-d.pctW-6)); ref.pct.style.left=bubbleLeft+'px';
+      const appear=d.appearThreshold; let alpha=0; if(head>=appear){alpha=clamp((head-appear)/18,0,1)}; ref.pct.style.opacity=alpha.toFixed(2); ref.pct.textContent=Math.round(pct)+'%';
+      const {opStart,opEnd}=computeLabelOpacities(head,d); ref.lS.style.opacity=opStart.toFixed(2); ref.lE.style.opacity=opEnd.toFixed(2);
+      const was=reached100.get(id)||false; const nowDone=pct>=99.999; if(nowDone && !was){ reached100.set(id,true); beep(); } if(!nowDone && was){ reached100.set(id,false); }
+    });
+  }
+
+  // SETTINGS RENDER
+  let openPalette=null;
+  function renderPalette(anchor, t){
+    if(openPalette && openPalette!==anchor){ const old=openPalette.querySelector('.palette'); if(old) old.classList.remove('open'); openPalette=null; }
+    let pal=anchor.querySelector('.palette');
+    if(!pal){ pal=document.createElement('div'); pal.className='palette'; anchor.appendChild(pal); }
+    pal.innerHTML='';
+    gradients.forEach(g=>{
+      const b=document.createElement('button'); b.type='button'; b.className='sw'; b.style.background=g.css; b.title=g.id;
+      b.addEventListener('click',()=>{ t.grad=g.id; anchor.style.background=g.css; pal.classList.remove('open'); openPalette=null; });
+      pal.appendChild(b);
+    });
+    if(pal.classList.contains('open')){ pal.classList.remove('open'); openPalette=null; return; }
+    pal.classList.add('open'); openPalette=anchor;
+    const close=ev=>{ if(!anchor.contains(ev.target)){ pal.classList.remove('open'); openPalette=null; window.removeEventListener('mousedown',close);} };
+    window.addEventListener('mousedown',close);
+  }
+
+  function laneRow(t){
+    const row=document.createElement('div'); row.className='lane'; row.dataset.id=t.id;
+    const name=document.createElement('input'); name.className='name-input'; name.value=t.name; name.addEventListener('input',e=>t.name=e.target.value); row.appendChild(name);
+    const s=document.createElement('input'); s.className='time-input'; s.type='time'; s.step=60; s.value=t.start; s.addEventListener('input',e=>t.start=e.target.value); row.appendChild(s);
+    const arrow=document.createElement('div'); arrow.className='arrow'; arrow.textContent='→'; row.appendChild(arrow);
+    const e=document.createElement('input'); e.className='time-input'; e.type='time'; e.step=60; e.value=t.end; e.addEventListener('input',ev=>t.end=ev.target.value); row.appendChild(e);
+    const sw=document.createElement('button'); sw.type='button'; sw.className='swatch'; sw.title='Farbe wählen'; const gradCss=(gradients.find(g=>g.id===t.grad)||gradients[0]).css; sw.style.background=gradCss; sw.addEventListener('click',()=>renderPalette(sw,t)); row.appendChild(sw);
+    const tog=document.createElement('button'); tog.type='button'; tog.className='toggle'+(t.enabled?' on':''); tog.innerHTML='<div class="dot"></div>'; tog.addEventListener('click',()=>{t.enabled=!t.enabled; tog.classList.toggle('on')}); row.appendChild(tog);
+    const del=document.createElement('button'); del.type='button'; del.className='del'; del.setAttribute('aria-label','Timeline löschen'); del.textContent='×'; del.addEventListener('click',()=>{ state=state.filter(x=>x.id!==t.id); renderPanel(); }); row.appendChild(del);
+    return row;
+  }
+
+  function renderPanel(){
+    lanes.innerHTML='';
+    state.forEach(t=>lanes.appendChild(laneRow(t)));
+    initSortable();
+  }
+
+  saveBtn.addEventListener('click',()=>{ 
+    const ti=titleInput(); if(ti){ titleState=ti.value.trim()||'Timelines'; titleEl.textContent=titleState; localStorage.setItem(LS_TITLE_KEY,titleState); }
+    save(state); closePanel(); renderTracks(); 
+  });
+
+  // Clipboard helper with safe fallbacks
+  async function copyText(text){
+    try{ if(navigator.clipboard && window.isSecureContext){ await navigator.clipboard.writeText(text); return true; } }catch(e){}
+    try{ const ta=document.createElement('textarea'); ta.value=text; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.top='-1000px'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); return true; }catch(e){ return false; }
+  }
+
+  function encodeState(s){ try{ return btoa(unescape(encodeURIComponent(JSON.stringify(s)))) }catch{ return '' } }
+  function decodeState(q){ try{ return JSON.parse(decodeURIComponent(escape(atob(q)))) }catch{ return null } }
+  shareTop.addEventListener('click',async ()=>{
+    const url=new URL(location.href); url.searchParams.set('data', encodeState(state)); const ok = await copyText(url.toString()); if(ok){ shareTop.title='Kopiert!'; } else { shareTop.title='Zum Kopieren markieren'; alert(url.toString()); } setTimeout(()=>shareTop.title='Link kopieren',1500);
+  });
+
+  const THEME_KEY='timelines-theme';
+  function applyTheme(){ const t=localStorage.getItem(THEME_KEY)||'dark'; document.documentElement.classList.toggle('theme-light', t==='light'); }
+  applyTheme();
+  themeToggle.addEventListener('click',()=>{ const cur=localStorage.getItem(THEME_KEY)||'dark'; const next= cur==='dark' ? 'light' : 'dark'; localStorage.setItem(THEME_KEY,next); applyTheme(); });
+
+  // INIT
+  renderTracks();
+  tick(true); setInterval(()=>tick(false),1000);
+
+  // Sortieren: Long-Press überall (300ms), strikt vertikal
+  function initSortable(){
+    const container=lanes; const LONG_MS=300; const MOVE_THRESH=6; // px
+    container.querySelectorAll('.lane').forEach(row=>{
+      let startClientY=0, startClientX=0, dragging=false, longTimer=null;
+      let grabOffsetY=0, containerTop=0, rowHeight=0, placeholder=null;
+
+      const isInteractive=(el)=>!!el.closest('input, button, .palette');
+
+      const onDown=(e)=>{
+        if(e.button!==0 && e.pointerType!=='touch') return;
+        if(isInteractive(e.target)) return; // keine Drag-Initialisierung auf interaktiven Controls
+        startClientY=e.clientY; startClientX=e.clientX; dragging=false;
+        longTimer=window.setTimeout(()=>{ startDrag(e); }, LONG_MS);
+        document.addEventListener('pointermove', onMove);
+        document.addEventListener('pointerup', finish, { once:false });
+        document.addEventListener('pointercancel', finish, { once:false });
+      };
+
+      const cancelLong=()=>{ if(longTimer){ clearTimeout(longTimer); longTimer=null; } };
+
+      const startDrag=(e)=>{
+        dragging=true; document.body.classList.add('no-select');
+        const contRect=container.getBoundingClientRect();
+        const rowRect=row.getBoundingClientRect();
+        containerTop=contRect.top;
+        rowHeight=rowRect.height;
+        grabOffsetY=e.clientY - rowRect.top;
+        placeholder=document.createElement('div');
+        placeholder.className='lane-placeholder';
+        placeholder.style.height=rowHeight+'px';
+        container.insertBefore(placeholder, row.nextSibling);
+        row.classList.add('dragging');
+        row.style.top=(rowRect.top - containerTop)+'px';
+        row.style.left='0px';
+        row.style.width=rowRect.width+'px';
+        try{ row.setPointerCapture(e.pointerId); }catch{}
+      };
+
+      const onMove=(e)=>{
+        const dx=Math.abs(e.clientX-startClientX), dy=e.clientY-startClientY;
+        if(!dragging){ if(Math.abs(dy)>MOVE_THRESH || dx>24){ cancelLong(); cleanupListeners(); } return; }
+        e.preventDefault();
+        const top = e.clientY - containerTop - grabOffsetY; row.style.top = top + 'px';
+        const mid = top + rowHeight/2; let beforeEl=null;
+        const siblings=[...container.querySelectorAll('.lane, .lane-placeholder')].filter(el=>el!==row);
+        for(const el of siblings){ if(el===placeholder) continue; const r=el.getBoundingClientRect(); const elTop=r.top - containerTop; const elMid=elTop + r.height/2; if(mid < elMid){ beforeEl=el; break; } }
+        if(beforeEl){ container.insertBefore(placeholder, beforeEl); } else { container.appendChild(placeholder); }
+      };
+
+      const cleanupListeners=()=>{
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', finish);
+        document.removeEventListener('pointercancel', finish);
+      };
+
+      const finish=(e)=>{
+        cancelLong();
+        if(dragging){ if(placeholder){ container.insertBefore(row, placeholder); container.removeChild(placeholder); placeholder=null; }
+          row.classList.remove('dragging'); row.style.top=''; row.style.left=''; row.style.width=''; document.body.classList.remove('no-select'); try{ row.releasePointerCapture(e.pointerId); }catch{} updateOrderFromDOM(); }
+        dragging=false; cleanupListeners();
+      };
+
+      row.addEventListener('pointerdown',onDown);
+      row.addEventListener('contextmenu', (e)=>{ if(dragging) e.preventDefault(); });
+    });
+  }
+
+  function getAfterElement(container, y, draggingEl){
+    // Legacy helper – nicht mehr genutzt (Placeholder-Variante ist präziser).
+    const els=[...container.querySelectorAll('.lane:not(.dragging)')];
+    let closest={offset:Number.NEGATIVE_INFINITY, element:null};
+    for(const el of els){ const box=el.getBoundingClientRect(); const offset=y - (box.top + box.height/2); if(offset<0 && offset>closest.offset){ closest={offset, element:el}; } }
+    return closest.element;
+  }
+
+  function updateOrderFromDOM(){
+    const ids=[...lanes.querySelectorAll('.lane')].map(el=>el.dataset.id);
+    state.sort((a,b)=> ids.indexOf(a.id) - ids.indexOf(b.id)); save(state); renderTracks();
+  }
+
+  // ---- Self tests in console ----
+  ;(function tests(){
+    try{
+      console.assert(Array.isArray(state) && state.length>=1, 'state initialisiert');
+      const p=calcPct(new Date('2025-01-01T12:00:00'), '08:00','16:00'); console.assert(p>=0&&p<=100,'pct in range');
+      const dims={labelStartLeft:10,labelStartRight:40,labelEndLeft:640,pctW:64,barW:680,appearThreshold:76};
+      const fade=computeLabelOpacities(0,dims); console.assert(fade.opStart>0.9 && fade.opEnd>0.9, 'labels sichtbar am Start');
+      const nearAppear=computeLabelOpacities(76,{...dims}); console.assert(nearAppear.opStart<=1,'near appear ok');
+      const endFade=computeLabelOpacities(660,dims); console.assert(endFade.opEnd<0.3,'end fades');
+      const round=decodeState(encodeState(state)); console.assert(Array.isArray(round),'encode/decode ok');
+      copyText('test').then(v=>console.assert(typeof v==='boolean','copyText returns boolean'));
+      console.log('[SelfTest] OK');
+    }catch(e){console.error('[SelfTest] FAIL',e)}
+  })();
+
+  // Start ticking
+  tick(true); setInterval(()=>tick(false),1000);
+</script>
+</body>
+</html>
